@@ -8,11 +8,71 @@ import { readFileSync, existsSync } from "fs";
 import path from "path";
 import React from "react";
 import { CursorManager } from "@/components/ui/cursor-manager";
+import { ChartFigure, StatRow } from "@/components/rebound/chart";
+import { FlipBook } from "@/components/rebound/flipbook";
+import { Dumbbell, HeatGrid, LineBand, Columns, StackedBars, DotMatrix } from "@/components/rebound/charts2";
+import { References } from "@/components/rebound/references";
+
+/** A video or image that may not be uploaded yet: if the file is missing from /public it renders a labelled placeholder,
+ *  so the page layout is ready before the media is. srcDark (optional) is shown in dark mode instead of src. */
+function MediaSlot({
+    src,
+    srcDark,
+    label,
+    caption,
+    aspect = "video",
+    controls = true,
+    poster,
+    plain = false,
+}: {
+    src: string;
+    srcDark?: string;
+    label?: string;
+    caption?: string;
+    aspect?: "video" | "square" | "portrait" | "wide" | "auto";
+    controls?: boolean;
+    poster?: string;
+    plain?: boolean;
+}) {
+    const has = (s?: string) => !!s && existsSync(path.join(process.cwd(), "public", s));
+    const ar = { video: "aspect-video", square: "aspect-square", portrait: "aspect-[3/4]", wide: "aspect-[21/9]", auto: "h-auto" }[aspect];
+    // plain: no frame, for transparent diagrams that sit directly on the page
+    const frame = plain ? "" : "rounded-xl border border-muted shadow-lg";
+    const isVideo = (s: string) => /\.(mp4|webm|mov)$/i.test(s);
+    const one = (s: string, cls: string) =>
+        isVideo(s) ? (
+            <video key={s} src={s} poster={poster} autoPlay loop muted playsInline controls={controls} className={`w-full ${ar} ${frame} object-cover ${cls}`} />
+        ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={s} src={s} alt={caption ?? label ?? ""} className={`w-full ${ar} ${frame} object-contain ${cls}`} />
+        );
+    return (
+        <figure className="m-0 min-w-0">
+            {has(src) ? (
+                has(srcDark) ? (
+                    <>
+                        {one(src, "dark:hidden")}
+                        {one(srcDark!, "hidden dark:block")}
+                    </>
+                ) : (
+                    one(src, "")
+                )
+            ) : (
+                <div className={`flex w-full ${ar} flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-muted-foreground/30 bg-muted/5 px-4 text-center`}>
+                    <span className="text-sm font-medium text-muted-foreground">{label ?? caption ?? "Media"}</span>
+                    <span className="text-[11px] text-muted-foreground/60">coming soon · {src.split("/").pop()}</span>
+                </div>
+            )}
+            {caption && <figcaption className="mt-2 text-center text-xs tracking-wide text-muted-foreground/60">{caption}</figcaption>}
+        </figure>
+    );
+}
 
 const sizeMap: Record<string, string> = {
     sm:   "max-w-[420px]",
     md:   "max-w-[680px]",
     lg:   "max-w-[900px]",
+    xl:   "max-w-[1100px]",
     full: "max-w-none",
 };
 
@@ -30,7 +90,7 @@ const mdxComponents = {
         <ul {...props} className="space-y-2 mb-6 text-muted-foreground list-none pl-0" />
     ),
     li: (props: React.HTMLAttributes<HTMLLIElement>) => (
-        <li {...props} className="leading-relaxed before:content-['–'] before:mr-2 before:text-muted-foreground/50" />
+        <li {...props} className="relative pl-5 leading-relaxed before:content-['–'] before:absolute before:left-0 before:text-muted-foreground/50" />
     ),
     strong: (props: React.HTMLAttributes<HTMLElement>) => (
         <strong {...props} className="text-primary font-semibold" />
@@ -63,6 +123,35 @@ const mdxComponents = {
     ),
     code: (props: React.HTMLAttributes<HTMLElement>) => (
         <code {...props} className="font-mono text-sm" />
+    ),
+    ChartFigure,
+    Dumbbell,
+    HeatGrid,
+    LineBand,
+    Columns,
+    StackedBars,
+    DotMatrix,
+    StatRow,
+    FlipBook,
+    References,
+    MediaSlot,
+    /** Grid of MediaSlots. cols 2 | 3 | 4. */
+    MediaGrid: ({ children, cols = 2 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) => (
+        <div className={`my-6 grid grid-cols-1 gap-4 ${cols === 3 ? "sm:grid-cols-3" : cols === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-2"}`}>{children}</div>
+    ),
+    /** Highlighted panel for the live EMG streaming demo. */
+    LivePanel: ({ title, children }: { title: string; children: React.ReactNode }) => (
+        <section className="my-8 rounded-2xl border border-[#ec4647]/40 bg-[#ec4647]/[0.04] p-5 sm:p-6">
+            <div className="mb-4 flex items-center gap-2">
+                <span className="relative flex h-2.5 w-2.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ec4647] opacity-60" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#ec4647]" />
+                </span>
+                <span className="text-xs font-semibold tracking-[0.14em] text-[#d63b3c] dark:text-[#eb6263]">LIVE EMG STREAM</span>
+                <span className="text-sm font-semibold text-foreground">· {title}</span>
+            </div>
+            {children}
+        </section>
     ),
     Grid: ({ children }: { children: React.ReactNode }) => (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 my-8">{children}</div>
@@ -110,14 +199,14 @@ const mdxComponents = {
         </div>
     ),
     /** Sized video — defaults to full width.
-     *  <Video src="..." size="sm|md|lg|full" /> */
+     *  <Video src="..." size="sm|md|lg|xl|full" /> */
     Video: ({
         src,
         size = "full",
         caption,
     }: {
         src: string;
-        size?: "sm" | "md" | "lg" | "full";
+        size?: "sm" | "md" | "lg" | "xl" | "full";
         caption?: string;
     }) => (
         <div className={`my-6 mx-auto ${sizeMap[size] ?? sizeMap.full}`}>
@@ -134,7 +223,7 @@ const mdxComponents = {
         </div>
     ),
     /** Single centered diagram.
-     *  <Diagram src="..." caption="..." size="sm|md|lg|full" /> */
+     *  <Diagram src="..." caption="..." size="sm|md|lg|xl|full" /> */
     Diagram: ({
         src,
         caption,
@@ -142,7 +231,7 @@ const mdxComponents = {
     }: {
         src: string;
         caption?: string;
-        size?: "sm" | "md" | "lg" | "full";
+        size?: "sm" | "md" | "lg" | "xl" | "full";
     }) => (
         <div className={`my-8 mx-auto ${sizeMap[size] ?? sizeMap.lg}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -312,7 +401,7 @@ export default async function ProjectDetail({
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-start mt-4 mb-16">
                         <div className="flex flex-col gap-3 font-normal text-muted-foreground text-base text-justify leading-relaxed">
                             {project.DESCRIPTION.map((desc, i) => {
-                                if (/<a\s/i.test(desc)) {
+                                if (/<(a|em)[\s>]/i.test(desc)) {
                                     return (
                                         <span
                                             key={i}
@@ -348,7 +437,7 @@ export default async function ProjectDetail({
 
                     {mdxSource && (
                         <article className="border-t border-muted pt-4 max-w-none animate-in fade-in slide-in-from-bottom-4 duration-700">
-                            <MDXRemote source={mdxSource} components={mdxComponents as any} />
+                            <MDXRemote source={mdxSource} components={mdxComponents as any} options={{ blockJS: false, blockDangerousJS: true }} />
                         </article>
                     )}
                 </div>

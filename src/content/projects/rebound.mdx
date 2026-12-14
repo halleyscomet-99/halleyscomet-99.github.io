@@ -1,0 +1,295 @@
+## System Structure
+
+The system is structured around two parallel pipelines, connecting musical scores and human demonstrations to robotic performance. They meet in a shared simulation-to-reality stage.
+
+- **Music-to-Motion.** Inspired by animatronics, MIDI scores are translated into drumstick animations in Blender. Strokes are assigned between the two hands according to the robot's movement capabilities, then retargeted into joint trajectories that account for reachability, timing, and physical constraints.
+- **EMG-to-Interaction.** Human demonstrations are captured through synchronised Myo EMG and IMU, e-drum MIDI, and camera data (RealSense colour and depth video, body pose). Muscle activation and striking behaviour are analysed to investigate how grip and compliance can shape different stroke types, including free, dead, double, and buzz strokes.
+- **Simulation-to-Reality.** A hardware-calibrated MuJoCo digital twin provides a shared environment for motion validation, collision checking, and impedance optimisation. Experiments identify the stick–gripper interface as the primary contributor to controllable post-impact rebound, informing the design of a motorised compliant gripper. MIDI feedback from the electronic drum kit provides a quantitative basis for evaluating strike accuracy, timing, and dynamics.
+
+<Diagram
+  src="/media/projects/rebound/system-diagram.svg"
+  caption="From input to output: the Music-to-Motion and EMG-to-Interaction pipelines meet in the Simulation-to-Reality stage before driving the real robot"
+  size="xl"
+/>
+
+---
+
+## Animating the Score
+
+A drum score says which drum and how loud, but not which hand plays it, how high the stick is lifted, or how the arm gets there. Rebound fills that gap the way an animatronic show does: the music drives an animation, and the animation drives the machine. MIDI notes are first reduced to the nine drum classes of the Groove MIDI Dataset [[1]](#ref-1), keeping onset time and velocity. Each note then becomes a keyframed drumstick motion in Blender through MIDIAnimator's procedural stick rig [[2]](#ref-2) (windup → hit → recoil → rest, with Bézier curves in between). The OpenArm URDF is imported into the same scene with Phobos [[3]](#ref-3), so the motion can be seen and edited on the robot itself, every hit can be tagged with its stroke type, and the result is exported as a 1 kHz joint trajectory.
+
+To make the animation move like a drummer rather than a metronome, I trained motion models on the MMIP drum dataset [[4]](#ref-4): 14 motion-capture takes of a drummer (43.7 min at 60 fps) with synchronised audio and MIDI. The first is an **audio-conditioned Bi-LSTM**. It maps 44 audio features per frame (onset, beat, RMS envelope, spectral centroid, 40 MFCCs) to a 93-D body pose in 6D rotations [[5]](#ref-5), with pose, velocity and forward-kinematics hand losses, evaluated leave-one-take-out. The test below asks whether it actually listens to the music: the same trained model, fed audio that is shifted out of sync, loses its hit timing in all 14 takes. The music organises *when* the arms strike. But it says little about *where*: the arm rotations are no better than a mean pose.
+
+<Dumbbell
+  title="Does the music drive the generated motion?"
+  takeaway="Feeding the same model audio that is out of sync drops every measure; aligned, it strikes on the notes about as well as the drummer's own motion scores."
+  aName="audio shifted at test" bName="aligned audio" refName="real mocap"
+  min={-0.1} max={0.8} digits={2}
+  rows={[
+    { label: "Hit F1", a: 0.39, b: 0.62, ref: 0.59, note: "hand strikes matched to hand notes within ±50 ms" },
+    { label: "Beat alignment", a: 0.44, b: 0.65, ref: 0.60 },
+    { label: "Hand-velocity corr.", a: -0.01, b: 0.16, note: "the audio tells when to strike more than how the arm moves" }
+  ]}
+  caption="Audio-conditioned Bi-LSTM, leave-one-take-out over 14 MMIP takes, medians. Even the real motion scores below 1 because the detector misses wrist-only strokes."
+/>
+
+The second model is a **rule-based lift prior**: the stick's apex height grows with note velocity and with the time since the previous note, as measured in real drummers [[6]](#ref-6), with a sin² profile fitted by least squares on the other takes. The motion is then **retargeted** onto the robot. A beam search assigns each note to a hand, using piece-to-piece transition times measured on the robot itself, so a hand is never asked to cross the kit faster than it can. Sparse least-squares trajectory optimisation in MuJoCo [[7]](#ref-7) turns stick-tip and elbow targets into joint trajectories, with joint limits, speed penalties and smoothness terms. Each stroke is spread over shoulder, elbow, forearm and wrist through a weighted joint synergy, with shoulder and elbow leading the wrist by 50 ms, which gives the stroke its whip. Running every variant end to end through the simulated robot showed that the simple prior beats the Bi-LSTM once physics is involved, and that measuring the robot's real transition times matters as much as the motion model:
+
+<HeatGrid
+  title="End-to-end: score in, notes out of the simulated robot"
+  takeaway="A 2 × 2 design: motion model × transition matrix. The lift prior with the matrix measured on the robot (outlined) is best on every measure, so it is the frozen pipeline."
+  rowsName="motion model" colsName="transition matrix"
+  rows={["Bi-LSTM", "Lift prior"]} cols={["old", "measured"]}
+  highlight={[1, 1]}
+  measures={[
+    { name: "Note F1", values: [[0.799, 0.829], [0.832, 0.887]] },
+    { name: "Coverage", values: [[0.717, 0.798], [0.717, 0.798]] },
+    { name: "Velocity correlation", values: [[0.867, 0.868], [0.939, 0.972]] },
+    { name: "Ghost-note recall", values: [[0.80, 0.58], [0.95, 0.975]] }
+  ]}
+  caption="11 held-out windows, 1,403 hand notes. Coverage = share of notes the hand assignment can schedule; the measured matrix raises it, the motion model does not."
+/>
+
+<StatRow stats={[
+  { value: "0.887", label: "end-to-end note F1 on held-out phrases" },
+  { value: "0.97", label: "velocity correlation, played vs written" },
+  { value: "62 / 62", label: "notes in a strict original-tempo phrase" },
+  { value: "5.9 ms", label: "worst timing error in that phrase" }
+]} />
+
+---
+
+## Learning the Touch
+
+The motion pipeline decides where and when the stick lands. It cannot decide how the stick *meets* the drum, which is what separates a free stroke from a dead one. To find out what a drummer's hand does, I recorded my own playing with two **Myo armbands** (8-channel EMG at 200 Hz plus IMU, on the forearm and the upper arm), the e-drum's **MIDI**, and **camera data** from a RealSense: colour and depth video, from which the stick-tip height is tracked with tape markers, plus MediaPipe body pose [[8]](#ref-8). Over 8 sessions this gave about 2,400 strikes of free, dead, double and buzz strokes, and a graded take played at four instructed grip levels. Each EMG channel is band-pass filtered (20–90 Hz), notch-filtered at 60 Hz, turned into an RMS envelope and normalised to that session's maximum voluntary contraction. The channels are grouped into flexors and extensors per calibration, so the pipeline survives re-wearing the armband. From the two groups I compute a **co-contraction index (CCI)**, which is high only when both are active together, i.e. when the wrist is stiff.
+
+The first question was whether EMG sees anything the motion does not. It does, clearly. In the 100 ms before impact, CCI separates free from dead strokes perfectly at both dynamics, while swing speed is near chance. When the same swing is played at four grip levels, flexor activation climbs 28 → 34 → 48 → 94 % of MVC while MIDI velocity stays flat, and only EMG can predict the grip level on held-out bars:
+
+<ChartFigure
+  title="EMG sees the grip; motion does not"
+  takeaway="Pre-impact co-contraction separates free from dead perfectly, and EMG predicts grip level where kinematics fail (ΔR² +0.82, 95 % CI [0.64, 1.00])."
+  panels={[
+    { title: "Free vs dead, AUC (pre-impact)", better: "higher", min: 0, max: 1, refLine: { value: 0.5, label: "chance" }, data: [
+      { label: "EMG co-contraction, mf", value: 1.00, role: "ours" },
+      { label: "EMG co-contraction, p", value: 1.00, role: "ours" },
+      { label: "Swing speed, mf", value: 0.44 },
+      { label: "Swing speed, p", value: 0.60 } ] },
+    { title: "Grip level, R² on held-out bars", better: "higher", min: -0.4, max: 0.8, data: [
+      { label: "EMG", value: 0.60, role: "ours", note: "accuracy 43 % vs 26 % chance" },
+      { label: "EMG + kinematics", value: 0.54, note: "adding motion does not help" },
+      { label: "Kinematics only", value: -0.20, note: "swing gyro + MIDI velocity" } ] }
+  ]}
+  caption="Single subject. Grip: ridge regression, 5-fold CV grouped by bar, 128 hits in 32 bars at four instructed grip levels."
+/>
+
+<LineBand
+  title="Squeezing harder shows up in the forearm, not in the sound"
+  takeaway="Pre-impact flexor activation more than triples from the loosest to the tightest grip, while MIDI velocity stays flat."
+  xName="instructed grip level" yName="flexor activation (% MVC)" unit="%" min={0} max={100}
+  points={[
+    { x: "g0 loose", y: 28 }, { x: "g1", y: 34 }, { x: "g2", y: 48 }, { x: "g3 tight", y: 94 }
+  ]}
+  caption="Median pre-impact flexor envelope at mf, same swing at four instructed grip levels (single subject)."
+/>
+
+A robot has to set its stiffness before the stick lands, so the classifiers only get the pre-impact window: 25 ms bins of flexor and extensor envelopes, CCI, gyro and accelerometer. Within a session, both EMG and IMU recognise the four stroke types (balanced accuracy 0.89 and 0.87, chance 0.25). The difference shows across days: trained on one session and tested on another, EMG keeps working while IMU drops, because the swing changes from day to day but the hand's strategy does not.
+
+<Columns
+  title="Recognising free vs dead before impact, across recording days"
+  takeaway="Trained on one session and tested on another, pre-impact EMG holds at 0.91 both ways; motion alone drops to 0.72–0.81."
+  groups={["Train Oct 8 → test Oct 15", "Train Oct 15 → test Oct 8"]}
+  series={["EMG only", "IMU only", "EMG + IMU"]}
+  values={[[0.906, 0.724, 0.880], [0.909, 0.814, 0.968]]}
+  min={0} max={1} refLine={{ value: 0.5, label: "chance" }}
+  caption="Balanced accuracy, logistic regression on the 400 ms before impact."
+/>
+
+The next step was to give the robot this "touch". Copying the drummer's EMG straight onto the arm, as GMM-GMR stiffness templates [[9]](#ref-9), did not work: the dead-stroke curve even bounced *higher* than the stiff baseline, because on the robot the stick turns inside the gripper and arm stiffness alone cannot hold it down. So instead of copying the signal, the robot learns the *outcome*. Differential evolution [[10]](#ref-10) searches arm stiffness at seven time points around the hit plus the gripper squeeze, scoring each candidate stroke in the calibrated MuJoCo twin. Free strokes learn to relax at impact, the same timing as the drummer's EMG although the optimiser never saw it. Only when the grip is added as a second variable does the dead stroke work. A small MLP distilled from 20 optimised solutions then maps a desired rebound height directly to the seven stiffness knots and the grip, and it was tested on 10 targets it never saw.
+
+<Dumbbell
+  title="Copying EMG vs learning the outcome"
+  takeaway="The gap between a dead and a free stroke is the robot's expressive range. Learning arm stiffness and grip together widens it from 0 to 227 mm."
+  aName="dead stroke" bName="free stroke"
+  min={0} max={320} digits={0} unit="mm"
+  showGap
+  rows={[
+    { label: "Stiff arm (today)", a: 178, b: 178 },
+    { label: "Copy drummer EMG", a: 188, b: 231, note: "the dead curve bounces higher than the baseline" },
+    { label: "Learned: arm only", a: 178, b: 251, note: "free improves, dead cannot be learned" },
+    { label: "Learned: arm + grip", a: 66, b: 293, note: "free: loose grip, relaxed at impact · dead: stiff arm, tight grip" }
+  ]}
+  caption="Simulated stick rebound height. Same motion in every condition; only stiffness over time and grip differ. MuJoCo twin calibrated on 64 real-robot strokes; five random restarts agree."
+/>
+
+A controlled sweep over 400 impedance settings confirmed why. The range of rebound the robot can reach is set almost entirely by the stick's pivot in the gripper; the arm adds very little. The pivot explains 91–98 % of the variance in contact-induced rebound, the arm 2–8 %. A second analysis added a negative result: once the stroke type is known, pre-impact EMG adds no further measurable information about rebound height. So on the robot, EMG is used as an **intent channel** (which stroke, how loud), and the grip is the knob that realises it.
+
+<ChartFigure
+  title="What can change the rebound?"
+  takeaway="The grip pivot moves the rebound eight times more than the arm."
+  cols={1}
+  panels={[
+    { title: "Reachable range of contact-induced rebound height", unit: "mm", digits: 1, better: "higher", min: 0, max: 50, data: [
+      { label: "Arm impedance only", value: 4.9 },
+      { label: "Grip pivot only", value: 37.9, role: "ours" },
+      { label: "Both (400-config factorial)", value: 44.3 } ] }
+  ]}
+  caption="Snare, MIDI velocity 80; width of the feasible range among settings that keep timing, velocity and next-stroke accuracy within fixed limits."
+/>
+
+On the OpenArm, the online EMG is filtered causally with a trailing 30 ms RMS (about 20 ms behind the offline pipeline, r = 0.97). It is decoded each stroke into a stroke type and a dynamic, then streamed over UDP. The robot picks the matching primitive: an arrival speed scaled by the dynamic, an arm and wrist stiffness schedule, and a gripper level, executed with per-tick variable-impedance gains over CAN.
+
+<LivePanel title="four stroke types decided stroke by stroke">
+
+<MediaGrid cols={3}>
+  <MediaSlot src="/media/projects/rebound/real_free.mp4" poster="/media/projects/rebound/real_free.jpg" caption="Free · one clean note" />
+  <MediaSlot src="/media/projects/rebound/real_double.mp4" poster="/media/projects/rebound/real_double.jpg" caption="Double · two notes, ~140 ms apart" />
+  <MediaSlot src="/media/projects/rebound/real_buzz.mp4" poster="/media/projects/rebound/real_buzz.jpg" caption="Buzz · a short roll, ~75 ms between bounces" />
+</MediaGrid>
+
+<StackedBars
+  title="Real robot: notes per live-decided stroke"
+  takeaway="Free and double strokes give exactly the intended notes every time; buzz rolls lengthen with loudness, and loud dead strokes still bounce."
+  segments={["1 note", "2 notes", "3 notes", "4 notes"]}
+  target={[0, 1, 2, 0]}
+  rows={[
+    { label: "Free", counts: [5, 0, 0, 0] },
+    { label: "Double", counts: [0, 10, 0, 0] },
+    { label: "Buzz", counts: [3, 3, 6, 1], atLeast: true },
+    { label: "Dead", counts: [1, 2, 6, 0] }
+  ]}
+  caption="37 strokes from two 60 s live runs on the right arm (tom 2), gripper at medium throughout. Outlined = the intended result (buzz: 3 notes or more)."
+/>
+
+<LineBand
+  title="Loudness follows the decoded dynamic"
+  takeaway="The median first-note velocity rises from 34 at pp to 45 at ff."
+  xName="decoded dynamic" yName="median first-note MIDI velocity" bandName="min–max" min={25} max={55}
+  points={[
+    { x: "pp", y: 34, lo: 32, hi: 39, note: "9 strokes" }, { x: "p", y: 40, lo: 37, hi: 43, note: "2 strokes" },
+    { x: "mp", y: 40, lo: 34, hi: 46, note: "5 strokes" }, { x: "mf", y: 41, lo: 37, hi: 49, note: "7 strokes" },
+    { x: "f", y: 45, lo: 39, hi: 47, note: "5 strokes" }, { x: "ff", y: 45, lo: 40, hi: 49, note: "9 strokes" }
+  ]}
+  caption="All four stroke types pooled. System latency 46–48 ms, measured by timing taps and subtracted."
+/>
+
+</LivePanel>
+
+---
+
+## Zakurum
+
+A drummer can catch the stick at the drumhead or let it rise into the next stroke. ZAKURUM, named after *Zaku* and *drummer*, is the dual-arm robot built to give those two gestures a mechanical counterpart. It stands on two 7-DoF **OpenArm** arms [[11]](#ref-11), driven by Damiao motors in MIT mode over CAN, and wears segmented, Gundam-inspired armour that follows the arm links [[12]](#ref-12), with a camera behind its mono-eye and three spikes on the left shoulder.
+
+The armour has two builds. **Display** carries the flared waist and the full shoulder modules; **Play** draws the waist in and puts small caps on both shoulders, so the arms reach the whole kit. In Display the right shoulder is a swappable module on one dock: a screen for **Frontstage**, a hollow shield for **Backstage**.
+
+<div className="mx-auto max-w-[720px]">
+  <MediaSlot src="/media/projects/rebound/zakurum/zakurum_real.jpg" aspect="auto" caption="ZAKURUM at the DED-70 kit" />
+</div>
+
+### Customized gripper
+
+The part that makes the strokes possible is the **stick gripper**, designed after the simulation showed that the grip, not the arm, controls the rebound. Each hand has two motors and one passive joint, and each does one job. Turning the grip cam from −35° to +22° advances the moving pad about 2.63 mm, from a loose hold to a tight squeeze, so a single motor sets the stick's compliance: loose for long free-stroke bounces, tight to hold a dead stroke. It is the grip channel the EMG study asked for, as hardware.
+
+<MediaGrid cols={3}>
+  <MediaSlot src="/media/projects/rebound/zakurum/wrist.mp4" poster="/media/projects/rebound/zakurum/wrist.jpg" controls={false} caption="Swing · J7 moves the carrier, gripper and stick together" />
+  <MediaSlot src="/media/projects/rebound/zakurum/cam.mp4" poster="/media/projects/rebound/zakurum/cam.jpg" controls={false} caption="Grip · J8 turns the face cam; its follower pushes a TPU pad onto the stick" />
+  <MediaSlot src="/media/projects/rebound/zakurum/rocker.mp4" poster="/media/projects/rebound/zakurum/rocker.jpg" controls={false} caption="Rebound · the stick pivots in the rocker (±16°); a TPU fork pulls it back to centre" />
+</MediaGrid>
+
+### Assembly manual
+
+The whole robot is documented as a 58-step assembly manual, in a white and a black edition that follow this page's light and dark mode. The design film runs beside it, and the panel under it switches to the exploded view of the chapter you are on.
+
+<FlipBook
+  pages={24}
+  lightDir="/media/projects/rebound/manual/light"
+  darkDir="/media/projects/rebound/manual/dark"
+  lightPdf="/media/projects/rebound/ZAKURUM_White.pdf"
+  darkPdf="/media/projects/rebound/ZAKURUM_Black.pdf"
+  film={{ label: "Design film", src: "/media/projects/rebound/zakurum/design_film.mp4", poster: "/media/projects/rebound/zakurum/frontstage.jpg" }}
+  chapters={[
+    { label: "Cover", page: 1 }, { label: "Torso", page: 3 }, { label: "Head", page: 6 }, { label: "Arms", page: 8 },
+    { label: "Grippers", page: 10 }, { label: "Shoulders", page: 15 }, { label: "Screen", page: 18 }, { label: "Parts", page: 19 }, { label: "Anatomy", page: 24 }
+  ]}
+  asides={[
+    { from: 1, to: 2, label: "Frontstage", note: "the build this manual describes", src: "/media/projects/rebound/zakurum/frontstage_360.mp4", poster: "/media/projects/rebound/zakurum/frontstage.jpg" },
+    { from: 3, to: 5, label: "Torso armour · exploded", note: "four front plates on two chest carriers; two removable back covers for the wiring; the waist on its own brackets", src: "/media/projects/rebound/zakurum/armor_exploded.mp4", poster: "/media/projects/rebound/zakurum/armor_exploded.jpg" },
+    { from: 6, to: 7, label: "Head · exploded", note: "crown, visor band, face mask and the camera cartridge behind the mono-eye", src: "/media/projects/rebound/zakurum/armor_exploded.mp4", poster: "/media/projects/rebound/zakurum/armor_exploded.jpg" },
+    { from: 8, to: 9, label: "Arms", note: "the armour segments ride on the OpenArm links (Play build)", src: "/media/projects/rebound/zakurum/play_360.mp4", poster: "/media/projects/rebound/zakurum/play.jpg" },
+    { from: 10, to: 14, label: "Stick gripper · exploded", note: "face cam and pads, rocker and return fork, frame and fasteners; stick removed to show the clamping faces", src: "/media/projects/rebound/zakurum/gripper_exploded.mp4", poster: "/media/projects/rebound/zakurum/gripper_exploded.jpg" },
+    { from: 15, to: 17, label: "Shoulder shield · exploded", note: "three shells and three liners joined by splice keys; 5 mm magnets seat it, a quarter-turn pin locks it to the dock", src: "/media/projects/rebound/zakurum/shield_exploded.mp4", poster: "/media/projects/rebound/zakurum/shield_exploded.jpg" },
+    { from: 18, to: 18, label: "Frontstage", note: "the screen on the right-shoulder dock", src: "/media/projects/rebound/zakurum/frontstage_360.mp4", poster: "/media/projects/rebound/zakurum/frontstage.jpg" },
+    { from: 19, to: 23, label: "Armour · exploded", note: "the labels use the same part IDs as the index", src: "/media/projects/rebound/zakurum/armor_exploded.mp4", poster: "/media/projects/rebound/zakurum/armor_exploded.jpg" },
+    { from: 24, to: 24, label: "Backstage", note: "the shield on the same dock", src: "/media/projects/rebound/zakurum/backstage_360.mp4", poster: "/media/projects/rebound/zakurum/backstage.jpg" },
+  ]}
+/>
+
+---
+
+## Sim2Real
+
+Everything above leans on the twin, so the twin has to behave like the robot. Its drum-head and grip parameters are fitted to 64 real-robot strokes. Before fitting, the simulated wrist rebounded more than six times faster than the real one; after fitting it lands within 6 %, and the trend "softer means more rebound" matches the hardware. The kit is aligned one piece at a time: the arm moves over a drum and taps twice, and the MIDI confirms the strike point, leaving about 1 cm between the twin kit and the real one. Three timing taps before every run measure the system latency (about 45 ms), which is subtracted from the schedule. Every plan is then replayed in the twin of both arms, the armour and the kit, and it is refused if the stick, the other arm or the armour comes too close. Cymbals are reached only along taught paths that retrace the robot's go-home motion. A live view mirrors the real robot in the twin during every run.
+
+<Dumbbell
+  title="Calibrating the contact model"
+  takeaway="Fitting drum head and grip to 64 real strokes moves the simulated wrist rebound from 6.5× too fast to within 6 % of the robot."
+  aName="twin before calibration" bName="twin after calibration" refName="real robot"
+  min={0} max={8} digits={2} unit="rad/s"
+  rows={[{ label: "Wrist rebound speed", a: 7.6, b: 1.1, ref: 1.17 }]}
+/>
+
+What the twin does not capture is as informative as what it does. A fast re-hit about 75 ms after a stroke comes from the stick rocking inside the gripper, not from the arm, so no arm controller can remove it. The simulated pivot changes stiffness at 250 Hz, but the real cam grip changes level in seconds, which is why loud dead strokes still bounce. On the crash cymbal, about 2° of wrist angle separates a silent miss from the stick catching on the cymbal, below what the twin can resolve. And the drum module's crosstalk suppression drops some hi-hat notes played together with the snare, so the MIDI score under-counts them.
+
+<DotMatrix
+  title="Real robot, ride + crash piece: every planned hit"
+  takeaway="Drums and ride land every planned hit; the hi-hat losses coincide with snare hits (the module's crosstalk suppression), and the crash sits on a 2° margin."
+  filledName="sounded" emptyName="missing in MIDI"
+  rows={[
+    { label: "Ride (right)", planned: 16, got: 16 },
+    { label: "Snare", planned: 8, got: 8 },
+    { label: "Tom 2", planned: 2, got: 2, note: "double strokes" },
+    { label: "Tom 3", planned: 7, got: 7 },
+    { label: "Hi-hat (left)", planned: 32, got: 23, note: "misses coincide with snare hits" },
+    { label: "Crash (left)", planned: 3, got: 1 }
+  ]}
+  caption="One full 84 s run, median onset error 10 ms after latency compensation."
+/>
+
+---
+
+## Demos
+
+Each demo is shown on the real robot and, beside it, in the MuJoCo twin that planned and checked it.
+
+**Demo 1 · Two-handed piece.** A hi-hat groove with tom fills in double and buzz strokes.
+
+<MediaGrid cols={2}>
+  <MediaSlot src="/media/projects/rebound/real_demo1.mp4" poster="/media/projects/rebound/real_demo1.jpg" caption="Real robot (sound on in the player)" />
+  <MediaSlot src="/media/projects/rebound/twin_song_demo.mp4" controls={false} caption="MuJoCo twin" />
+</MediaGrid>
+
+**Demo 2 · Ride and crash.** Both arms switch between the cymbals and the drums.
+
+<MediaGrid cols={2}>
+  <MediaSlot src="/media/projects/rebound/real_demo2.mp4" poster="/media/projects/rebound/real_demo2.jpg" caption="Real robot (sound on in the player)" />
+  <MediaSlot src="/media/projects/rebound/twin_cymbal_demo.mp4" controls={false} caption="MuJoCo twin" />
+</MediaGrid>
+
+---
+
+## References
+
+<References items={[
+  { authors: "J. Gillick, A. Roberts, J. Engel, D. Eck, D. Bamman", title: "Learning to Groove with Inverse Sequence Transformations", venue: "ICML", year: "2019", url: "https://magenta.tensorflow.org/datasets/groove", use: "the drum classes and the held-out audio" },
+  { authors: "jamesa08", title: "MIDIAnimator", venue: "GitHub, GPL-3.0", year: "commit 36a7888", url: "https://github.com/jamesa08/MIDIAnimator", use: "the procedural drumstick animation" },
+  { authors: "K. von Szadkowski, S. Reichel", title: "Phobos: A tool for creating complex robot models", venue: "Journal of Open Source Software 5(45)", year: "2020", url: "https://github.com/dfki-ric/phobos", use: "importing the OpenArm URDF into Blender" },
+  { authors: "A. Kyriakou, P. Charalambous, A. Aristidou", title: "MMIP drum performance dataset (DRUMS)", venue: "MIG", year: "2025", use: "the drummer motion capture used for training" },
+  { authors: "Y. Zhou, C. Barnes, J. Lu, J. Yang, H. Li", title: "On the Continuity of Rotation Representations in Neural Networks", venue: "CVPR", year: "2019", use: "the 6D rotations in the Bi-LSTM" },
+  { authors: "S. Dahl", title: "Playing the accent: comparing striking velocity and timing in an ostinato rhythm performed by four drummers", venue: "Acta Acustica united with Acustica 90(4)", year: "2004", use: "the lift-height prior" },
+  { authors: "E. Todorov, T. Erez, Y. Tassa", title: "MuJoCo: A physics engine for model-based control", venue: "IROS", year: "2012", url: "https://mujoco.org", use: "retargeting and the digital twin" },
+  { authors: "C. Lugaresi et al.", title: "MediaPipe: A Framework for Building Perception Pipelines", venue: "arXiv:1906.08172", year: "2019", use: "body pose from the camera data" },
+  { authors: "S. Calinon, F. Guenter, A. Billard", title: "On Learning, Representing, and Generalizing a Task in a Humanoid Robot", venue: "IEEE Trans. SMC, Part B 37(2)", year: "2007", use: "the GMM-GMR stiffness templates" },
+  { authors: "R. Storn, K. Price", title: "Differential Evolution: A Simple and Efficient Heuristic for Global Optimization over Continuous Spaces", venue: "Journal of Global Optimization 11", year: "1997", use: "the stiffness and grip optimisation" },
+  { authors: "Enactic", title: "OpenArm: an open-source 7-DoF humanoid arm", venue: "GitHub", year: "2025", url: "https://github.com/enactic/openarm", use: "the arms of ZAKURUM" },
+  { authors: "Super169", title: "Zaku", venue: "Thingiverse thing:809810, CC BY-SA 3.0", year: "2015", url: "https://www.thingiverse.com/thing:809810", use: "the shoulder armour of ZAKURUM is derived from this design" }
+]} />

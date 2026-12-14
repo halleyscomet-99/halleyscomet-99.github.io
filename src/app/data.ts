@@ -198,6 +198,27 @@ export const DATA = {
     },
 
     PROJECTS: {
+        "Rebound: Learning Human-Inspired Contact Behaviors for Animation-Driven Robotic Drumming": {
+            SLUG: "rebound",
+            GITHUB: "https://github.com/halleyscomet-99/Rebound-Zakurum.git",
+            SUMMARY: "A bimanual drumming robot exploring expressive robotic performance through human motion learning and adaptive contact control.",
+            DESCRIPTION: [
+                "What makes a drum stroke feel human? Drumming is not simply a sequence of movements. Human drummers shape each stroke through anticipation, wrist motion, grip, and the natural rebound of the drumstick — physical behaviours that cannot be fully captured by motion trajectories alone. <em>Rebound</em> investigates how these behaviours can inform expressive robotic performance through two complementary approaches: Music-to-Motion and EMG-to-Interaction.",
+                "The first transforms MIDI into coordinated bimanual movements while accounting for the robot's physical capabilities. The second investigates how human muscle activity relates to striking behaviour and how adjustable impedance can reproduce different rebound characteristics. The research is embodied in <em>Zakurum</em>, a dual 7-DoF OpenArm drummer featuring custom 3D-printed, Gundam-inspired armour. Bringing together robotics, biomechanics, music, and mechanical design, <em>Rebound</em> explores how robots can move beyond motion reproduction towards physical expression.",
+            ],
+            TECH_STACK: [
+                "Robotics",
+                "Impedance Control",
+                "MuJoCo",
+                "EMG",
+                "CAD",
+                "Animatronics",
+                "Sim2Real",
+                "HRI",
+                "Music Technology",
+            ],
+            IMAGE: "/media/projects/rebound/Intro.mp4",
+        },
         "Vocal2Piano: A Voice-Controlled Robot Piano Accompanist": {
             SLUG: "vocal2piano",
             GITHUB: "https://github.com/halleyscomet-99/Vocal2Piano",
