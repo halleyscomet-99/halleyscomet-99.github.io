@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#3d3d4a"/>
+    </marker>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#d6455d"/>
+    </marker>
+    <marker id="v" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#7a56c2"/>
+    </marker>
+    <style>
+      .band { stroke-width: 1.5; }
+      .tag { font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+      .sub { font-size: 11.5px; font-weight: 600; letter-spacing: .02em; }
+      .box { fill: #ffffff; stroke: #4a4a58; stroke-width: 1.5; }
+      .t { font-size: 15px; font-weight: 700; fill: #1f1f2a; text-anchor: middle; }
+      .h { font-size: 13px; font-weight: 700; fill: #1f1f2a; text-anchor: middle; }
+      .s { font-size: 12px; fill: #5a5a68; text-anchor: middle; }
+      .w { fill: none; stroke: #3d3d4a; stroke-width: 1.8; marker-end: url(#a); }
+      .pw { fill: none; stroke: #d6455d; stroke-width: 1.8; stroke-dasharray: 6 4; marker-end: url(#p); }
+      .s2r { fill: none; stroke: #7a56c2; stroke-width: 5; marker-end: url(#v); }
+      .l { font-size: 11.5px; fill: #3d3d4a; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+      .lp { font-size: 12px; fill: #d6455d; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+      .ink { fill: none; stroke: #3d3d4a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .kf { fill: #3c5fa8; }
+      .acc { fill: #d6455d; }
+      .div { stroke: #d9d0ee; stroke-width: 1; }
+      @media (prefers-color-scheme: dark) {
+        text[fill="#3c5fa8"] { fill: #8aa6e8; }
+        text[fill="#2f7a45"] { fill: #6fcf8c; }
+        text[fill="#a35a1c"] { fill: #e8a868; }
+        text[fill="#7a56c2"] { fill: #b399ee; }
+        text[fill="#3d3d4a"] { fill: #c4c4cf; }
+        path[fill="#3d3d4a"] { fill: #b8b8c4; }
+        path[fill="#d6455d"] { fill: #f07a8d; }
+        path[fill="#7a56c2"] { fill: #b399ee; }
+        [fill="#eef3ff"] { fill: #161d30; }
+        [fill="#ecf8ef"] { fill: #14261a; }
+        [fill="#fff3ea"] { fill: #2a1e15; }
+        [fill="#f4efff"] { fill: #1f1830; }
+        .t, .h { fill: #ececf1; }
+        .s { fill: #a8a8b6; }
+        .box { fill: #15151c; stroke: #8a8a98; }
+        .w { stroke: #b8b8c4; }
+        .pw { stroke: #f07a8d; }
+        .s2r { stroke: #b399ee; }
+        .l { fill: #c4c4cf; stroke: #000000; }
+        .lp { fill: #f07a8d; stroke: #000000; }
+        .ink { stroke: #c4c4cf; }
+        .kf { fill: #8aa6e8; }
+        .acc { fill: #f07a8d; }
+        .div { stroke: #3a3050; }
+      }
+    </style>
+  </defs>
+
+  <!-- ===== INPUT ===== -->
+  <text class="tag" x="114" y="98" fill="#3d3d4a" text-anchor="middle">INPUT</text>
+  <rect class="box" x="24" y="115" width="180" height="160" rx="10"/>
+  <text class="t" x="114" y="145">Music</text>
+  <text class="s" x="114" y="170">drum score (MIDI)</text>
+  <text class="s" x="114" y="188">notes · velocity</text>
+  <text class="s" x="114" y="214">stroke labels</text>
+  <text class="s" x="114" y="232">free / dead / double / buzz</text>
+  <path class="ink" stroke-width="1.2" d="M70 250 H158 M70 256 H158 M70 262 H158"/>
+  <circle class="kf" cx="88" cy="259" r="3.5"/><circle class="kf" cx="112" cy="253" r="3.5"/><circle class="kf" cx="136" cy="256" r="3.5"/>
+
+  <rect class="box" x="24" y="405" width="180" height="160" rx="10"/>
+  <text class="t" x="114" y="435">Human drummer</text>
+  <text class="s" x="114" y="460">Myo EMG + IMU</text>
+  <text class="s" x="114" y="478">e-drum MIDI</text>
+  <text class="s" x="114" y="496">camera data (RealSense)</text>
+  <text class="s" x="114" y="530">all on one clock</text>
+
+  <!-- ===== MOTION LANE ===== -->
+  <rect class="band" x="228" y="70" width="612" height="230" rx="12" fill="#eef3ff" stroke="#9fb6e6"/>
+  <text class="tag" x="248" y="98" fill="#3c5fa8">MUSIC-TO-MOTION</text>
+  <text class="sub" x="392" y="98" fill="#3c5fa8">· where and when to hit (animation layer)</text>
+
+  <rect class="box" x="248" y="115" width="172" height="160" rx="10"/>
+  <text class="t" x="334" y="145">Animation</text>
+  <text class="s" x="334" y="170">MIDI → Blender stick rig</text>
+  <text class="s" x="334" y="188">keyframes per note:</text>
+  <text class="s" x="334" y="206">windup → hit → recoil</text>
+  <path class="ink" stroke-width="1.2" d="M266 244 H402"/>
+  <path class="ink" stroke-width="1.5" d="M270 238 C 284 216, 296 216, 306 244 C 312 232, 318 230, 326 236 C 340 216, 352 216, 362 244 C 368 232, 374 230, 382 236 L 398 236"/>
+  <g class="kf">
+    <path d="M270 234 l4 4 -4 4 -4 -4z"/><path d="M288 218 l4 4 -4 4 -4 -4z"/><path d="M326 232 l4 4 -4 4 -4 -4z"/>
+    <path d="M344 218 l4 4 -4 4 -4 -4z"/><path d="M382 232 l4 4 -4 4 -4 -4z"/>
+  </g>
+  <circle class="acc" cx="306" cy="244" r="3.5"/><circle class="acc" cx="362" cy="244" r="3.5"/>
+  <text class="s" x="334" y="266">keyframes · ● hits</text>
+
+  <rect class="box" x="448" y="115" width="172" height="160" rx="10"/>
+  <text class="t" x="534" y="145">Hand assignment</text>
+  <text class="s" x="534" y="170">beam search over sticking,</text>
+  <text class="s" x="534" y="188">measured transition times</text>
+  <text class="h" x="534" y="218">Human motion prior</text>
+  <text class="s" x="534" y="238">stick lift fitted on</text>
+  <text class="s" x="534" y="256">drummer mocap</text>
+
+  <rect class="box" x="648" y="115" width="172" height="160" rx="10"/>
+  <text class="t" x="734" y="145">Retargeting</text>
+  <text class="s" x="734" y="170">trajectory optimisation</text>
+  <text class="s" x="734" y="188">FK · Jacobians · limits</text>
+  <text class="h" x="734" y="218">Multi-joint "whip"</text>
+  <text class="s" x="734" y="238">shoulder + elbow lead</text>
+  <text class="s" x="734" y="256">the wrist by 50 ms</text>
+
+  <path class="w" d="M420 195 H446"/>
+  <path class="w" d="M620 195 H646"/>
+
+  <!-- ===== IMPEDANCE LANE ===== -->
+  <rect class="band" x="228" y="360" width="612" height="230" rx="12" fill="#fff3ea" stroke="#e8b48a"/>
+  <text class="tag" x="248" y="388" fill="#a35a1c">EMG-TO-INTERACTION</text>
+  <text class="sub" x="416" y="388" fill="#a35a1c">· touch layer</text>
+
+  <rect class="box" x="248" y="405" width="172" height="160" rx="10"/>
+  <text class="t" x="334" y="435">What the hand does</text>
+  <text class="s" x="334" y="460">EMG co-contraction (CCI)</text>
+  <text class="s" x="334" y="478">free vs dead: AUC 1.00</text>
+  <text class="s" x="334" y="504">grip from EMG: R² 0.60</text>
+  <text class="s" x="334" y="522">from kinematics: −0.20</text>
+  <text class="h" x="334" y="550">→ grip is a channel</text>
+
+  <rect class="box" x="448" y="405" width="172" height="160" rx="10"/>
+  <text class="t" x="534" y="435">Stroke primitives</text>
+  <text class="s" x="534" y="460">free · dead · double · buzz</text>
+  <text class="s" x="534" y="486">arm stiffness over time</text>
+  <text class="s" x="534" y="504">gripper torque on stick</text>
+  <text class="s" x="534" y="522">arrival speed per stroke</text>
+
+  <rect class="box" x="648" y="405" width="172" height="160" rx="10"/>
+  <text class="t" x="734" y="435">Learned in sim</text>
+  <text class="s" x="734" y="460">differential evolution</text>
+  <text class="s" x="734" y="478">in the calibrated twin</text>
+  <text class="s" x="734" y="504">relaxes at impact,</text>
+  <text class="s" x="734" y="522">like the drummer's EMG</text>
+  <text class="h" x="734" y="550">grip = rebound knob</text>
+
+  <path class="w" d="M420 485 H446"/>
+  <path class="w" d="M620 485 H646"/>
+
+  <!-- inputs into the lanes -->
+  <path class="w" d="M204 195 H246"/>
+  <path class="w" d="M204 485 H246"/>
+  <path class="w" d="M150 275 V322 H556 V403"/>
+  <path class="w" d="M170 405 V340 H512 V277"/>
+  <text class="l" x="360" y="316">stroke labels</text>
+  <text class="l" x="360" y="355">drummer mocap</text>
+
+  <!-- ===== SIM2REAL ===== -->
+  <rect class="band" x="862" y="70" width="186" height="520" rx="12" fill="#f4efff" stroke="#c2adf0"/>
+  <text class="tag" x="955" y="98" fill="#7a56c2" text-anchor="middle">SIM-TO-REAL</text>
+  <rect class="box" x="876" y="115" width="158" height="450" rx="10"/>
+  <text class="t" x="955" y="145">MuJoCo twin</text>
+  <text class="s" x="955" y="168">drum head + grip</text>
+  <text class="s" x="955" y="186">fitted to real strokes</text>
+  <line class="div" x1="892" y1="204" x2="1018" y2="204"/>
+  <text class="h" x="955" y="226">Kit alignment</text>
+  <text class="s" x="955" y="246">each drum tapped</text>
+  <text class="s" x="955" y="264">+ MIDI, ~1 cm</text>
+  <line class="div" x1="892" y1="282" x2="1018" y2="282"/>
+  <text class="h" x="955" y="304">Safety guard</text>
+  <text class="s" x="955" y="324">every plan simulated:</text>
+  <text class="s" x="955" y="342">stick vs drums,</text>
+  <text class="s" x="955" y="360">arms vs armour</text>
+  <line class="div" x1="892" y1="378" x2="1018" y2="378"/>
+  <text class="h" x="955" y="400">Live twin</text>
+  <text class="s" x="955" y="420">mirrors the robot</text>
+  <text class="s" x="955" y="438">during every run</text>
+  <line class="div" x1="892" y1="456" x2="1018" y2="456"/>
+  <text class="h" x="955" y="478">Same plan</text>
+  <text class="s" x="955" y="498">sim and real get</text>
+  <text class="s" x="955" y="516">identical commands</text>
+  <text class="s" x="955" y="546" fill="#7a56c2" font-weight="700">SIM → REAL</text>
+
+  <path class="w" d="M820 195 H874"/>
+  <path class="w" d="M820 485 H874"/>
+  <text class="l" x="848" y="184">trajectory</text>
+  <text class="l" x="848" y="466">stiffness</text>
+  <text class="l" x="848" y="479">+ grip</text>
+
+  <path class="s2r" d="M1034 340 H1070"/>
+
+  <!-- ===== OUTPUT ===== -->
+  <rect class="band" x="1068" y="70" width="196" height="520" rx="12" fill="#ecf8ef" stroke="#9fd3ad"/>
+  <text class="tag" x="1166" y="98" fill="#2f7a45" text-anchor="middle">OUTPUT</text>
+  <rect class="box" x="1080" y="115" width="172" height="450" rx="10"/>
+  <text class="t" x="1166" y="143">ZAKURUM</text>
+  <g class="ink">
+    <path d="M1166 176 L1152 160 M1166 176 L1180 160"/>
+    <rect x="1153" y="170" width="26" height="22" rx="5"/>
+    <path d="M1146 198 H1186 L1179 232 H1153 Z"/>
+    <rect x="1130" y="196" width="16" height="13" rx="3"/>
+    <rect x="1186" y="196" width="16" height="13" rx="3"/>
+    <path d="M1138 209 L1124 236 L1142 250"/>
+    <path d="M1194 209 L1208 236 L1190 250"/>
+    <path d="M1142 250 L1160 262 M1190 250 L1172 262"/>
+    <ellipse cx="1166" cy="268" rx="24" ry="5"/>
+  </g>
+  <rect class="acc" x="1157" y="179" width="18" height="5" rx="2"/>
+  <text class="s" x="1166" y="300">2 × 7-DoF OpenArm</text>
+  <text class="s" x="1166" y="318">+ grippers on the sticks</text>
+  <text class="s" x="1166" y="336">Gundam-inspired armour</text>
+  <text class="h" x="1166" y="366">Variable impedance</text>
+  <text class="s" x="1166" y="386">per-tick gains + grip</text>
+  <text class="s" x="1166" y="404">over CAN</text>
+  <text class="h" x="1166" y="434">Electronic kit</text>
+  <text class="s" x="1166" y="454">hi-hat · snare · 3 toms</text>
+  <text class="s" x="1166" y="472">ride · crash</text>
+  <text class="h" x="1166" y="502">Live mode</text>
+  <text class="s" x="1166" y="522">EMG stream picks</text>
+  <text class="s" x="1166" y="540">stroke + dynamics</text>
+
+  <!-- ===== REAL -> SIM feedback ===== -->
+  <path class="pw" d="M1166 565 V640 H955 V567"/>
+  <path class="pw" d="M955 640 H734 V567"/>
+  <text class="lp" x="950" y="666">REAL → SIM: every hit scored over USB MIDI → refit the twin, re-tune the strokes</text>
+</svg>
